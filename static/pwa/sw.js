@@ -1,6 +1,6 @@
 // Service worker: faqat statik fayllarni tezlashtiradi. API so'rovlari va HTML sahifa HECH QACHON keshlanmaydi
 // (HTML ichida foydalanuvchi holati va CSRF bor), shuning uchun eski ma'lumot ko'rinib qolmaydi.
-const CACHE = "goldmed-static-v1";
+const CACHE = "goldmed-static-v2";
 const OFFLINE = "/offline/";
 
 self.addEventListener("install", (e) => {
@@ -21,6 +21,24 @@ self.addEventListener("fetch", (e) => {
 
   if (req.mode === "navigate") {
     e.respondWith(fetch(req).catch(() => caches.match(OFFLINE)));
+    return;
+  }
+  if (url.pathname.startsWith("/static/dist/")) {
+    // Dastur kodi (app.js, app.css): AVVAL SERVERDAN so'raydi (o'zgargan bo'lsa darhol yangisi chiqadi),
+    // internet bo'lmasa keshdan beradi.
+    e.respondWith(
+      caches.open(CACHE).then(async (cache) => {
+        try {
+          const res = await fetch(req, { cache: "no-cache" });
+          if (res.ok) cache.put(req, res.clone());
+          return res;
+        } catch (err) {
+          const hit = await cache.match(req);
+          if (hit) return hit;
+          throw err;
+        }
+      })
+    );
     return;
   }
   if (url.pathname.startsWith("/static/")) {
