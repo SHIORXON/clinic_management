@@ -8,8 +8,11 @@ from accounts.audit import log_action
 from accounts import rbac
 from accounts.permissions import IsActiveEmployee, require
 
-from .models import Department, EmployeeProfile, WorkSchedule
-from .serializers import DepartmentSerializer, EmployeeSerializer, WorkScheduleSerializer
+from accounts.permissions import IsAdminRole
+
+from .models import AccessRole, Department, EmployeeProfile, WorkSchedule
+from .serializers import (AccessRoleSerializer, DepartmentSerializer, EmployeeSerializer,
+                          WorkScheduleSerializer)
 
 
 class EmployeeViewSet(viewsets.ModelViewSet):
@@ -37,7 +40,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         mine = set(me.effective_permissions())
         if obj.pk == me.pk:
             raise PermissionDenied("O'zingizni bu yerdan o'zgartira olmaysiz. Parolni Profil bo'limida almashtiring.")
-        if obj.is_admin or not set(rbac.normalize(obj.permissions)) <= mine:
+        if obj.is_admin or not set(obj.effective_permissions()) <= mine:
             raise PermissionDenied("Bu xodimni o'zgartirish uchun huquqingiz yetarli emas.")
 
     def get_queryset(self):
@@ -62,14 +65,15 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         obj = serializer.save()
         log_action(self.request, "employee.create", obj, {
-            "full_name": obj.full_name, "role": obj.role, "permissions": rbac.normalize(obj.permissions),
+            "full_name": obj.full_name, "role": obj.role_name, "permissions": obj.effective_permissions(),
         })
 
     def perform_update(self, serializer):
         self._guard_target(serializer.instance)
         before_role = serializer.instance.role
         before_active = serializer.instance.is_active
-        before_perms = rbac.normalize(serializer.instance.permissions)
+        before_perms = serializer.instance.effective_permissions()
+        before_role_name = serializer.instance.role_name
         # Administrator o'zini faolsizlantira yoki rolini tushira olmasin (tizimdan bloklanib qolmaslik uchun)
         if serializer.instance.pk == self.request.user.profile.pk:
             data = serializer.validated_data
@@ -79,11 +83,11 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         details = {"fields": sorted(k for k in serializer.validated_data if k != "password")}
         if "password" in serializer.validated_data:
             details["password_changed"] = True
-        if obj.role != before_role:
-            details["role"] = [before_role, obj.role]
+        if obj.role_name != before_role_name:
+            details["role"] = [before_role_name, obj.role_name]
         if obj.is_active != before_active:
             details["is_active"] = [before_active, obj.is_active]
-        after_perms = rbac.normalize(obj.permissions)
+        after_perms = obj.effective_permissions()
         if after_perms != before_perms:
             details["permissions"] = {"added": sorted(set(after_perms) - set(before_perms)),
                                       "removed": sorted(set(before_perms) - set(after_perms))}
@@ -113,6 +117,54 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             obj.user.is_active = False
             obj.user.save(update_fields=["is_active"])
             log_action(request, "employee.deactivate", obj, {"full_name": obj.full_name})
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AccessRoleViewSet(viewsets.ModelViewSet):
+    """
+    Rollar. Ro'yxatni xodim qo'sha oladiganlar ko'radi (formada tanlash uchun); qo'shish, o'zgartirish va
+    o'chirish faqat administrator uchun (rol ruxsatlari huquq berish bilan teng).
+    """
+
+    serializer_class = AccessRoleSerializer
+    pagination_class = None
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [require("employees.manage", "settings.manage")()]
+        return [IsAdminRole()]
+
+    def get_queryset(self):
+        return AccessRole.objects.annotate(employee_count=Count("employees")).order_by("-is_admin", "name")
+
+    def _log(self, action, obj, details):
+        log_action(self.request, action, obj, {"name": obj.name, **details})
+
+    def perform_create(self, serializer):
+        obj = serializer.save()
+        self._log("role.create", obj, {"permissions": obj.effective_permissions()})
+
+    def perform_update(self, serializer):
+        if serializer.instance.is_admin:
+            raise ValidationError({"detail": "Administrator roli o'zgartirilmaydi."})
+        before = serializer.instance.effective_permissions()
+        obj = serializer.save()
+        after = obj.effective_permissions()
+        self._log("role.update", obj, {"added": sorted(set(after) - set(before)), "removed": sorted(set(before) - set(after))})
+
+    def destroy(self, request, *args, **kwargs):
+        obj = self.get_object()
+        if obj.is_admin:
+            return Response({"detail": "Administrator roli o'chirilmaydi."}, status=status.HTTP_400_BAD_REQUEST)
+        n = obj.employees.count()
+        if n:
+            return Response(
+                {"detail": f"Bu rolda {n} ta xodim bor. Avval ularni boshqa rolga o'tkazing."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        name = obj.name
+        obj.delete()
+        log_action(request, "role.delete", details={"name": name})
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

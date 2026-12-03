@@ -266,9 +266,32 @@ function can(user, code) {
   return !!user && (user.is_admin || (user.permissions || []).includes(code));
 }
 function roleLabel(user) {
-  if (user.is_admin) return "Administrator";
-  const n = (user.permissions || []).length;
-  return n ? "Xodim · boshqaruv huquqi bor" : "Xodim";
+  return user.role_name || (user.is_admin ? "Administrator" : "Xodim");
+}
+
+// Parol maydoni: ko'zcha tugmasi bilan ko'rsatish/yashirish
+function PasswordInput({ value, onChange, autoComplete, required, autoFocus }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input className={inputCls} style={{ ...inputStyle, paddingRight: 40 }} type={show ? "text" : "password"} value={value}
+        onChange={onChange} autoComplete={autoComplete} required={required} autoFocus={autoFocus} />
+      <button type="button" onClick={() => setShow(!show)} title={show ? "Parolni yashirish" : "Parolni ko'rsatish"}
+        aria-label={show ? "Parolni yashirish" : "Parolni ko'rsatish"} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+        <Icon name={show ? "eye-off" : "eye"} size={16} />
+      </button>
+    </div>
+  );
+}
+
+// Profil rasmi yoki ism bosh harfi
+function Avatar({ user, size = 32, fontSize = 13 }) {
+  const initial = (user.full_name || "?").trim().charAt(0).toUpperCase();
+  return (
+    <div className="rounded-full flex items-center justify-center overflow-hidden" style={{ width: size, height: size, background: C.gold, color: C.ink, fontWeight: 700, fontSize, flexShrink: 0 }}>
+      {user.avatar_url ? <img src={user.avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initial}
+    </div>
+  );
 }
 
 function toPascal(name) {
@@ -294,8 +317,7 @@ function Icon({ name, size = 16, color = "currentColor", className = "" }) {
   );
 }
 
-function Sidebar({ nav, bottom, active, setActive, user, onLogout }) {
-  const initial = (user.full_name || "?").trim().charAt(0).toUpperCase();
+function Sidebar({ nav, bottom, active, setActive, user, onLogout, onHome }) {
   const short = (() => {
     const p = (user.full_name || "").trim().split(/\s+/);
     return p.length > 1 ? `${p[0]} ${p[1].charAt(0)}.` : p[0];
@@ -304,7 +326,7 @@ function Sidebar({ nav, bottom, active, setActive, user, onLogout }) {
   return (
     <div className="h-full flex flex-col justify-between" style={{ background: C.ink, width: 264 }}>
       <div>
-        <div className="flex items-center gap-3 px-6" style={{ height: 76, borderBottom: `1px solid ${C.inkSoft}` }}>
+        <button type="button" onClick={onHome} title="Bosh sahifa" aria-label="Bosh sahifaga o'tish" className="flex items-center gap-3 px-6 w-full text-left" style={{ height: 76, borderBottom: `1px solid ${C.inkSoft}` }}>
           <div className="flex items-center justify-center rounded-full" style={{ width: 36, height: 36, background: C.gold }}>
             <span style={{ color: C.ink, fontWeight: 700, fontSize: 16 }}>G</span>
           </div>
@@ -312,7 +334,7 @@ function Sidebar({ nav, bottom, active, setActive, user, onLogout }) {
             <div style={{ color: "#F7F3E8", fontSize: 17, letterSpacing: 0.3, fontWeight: 600 }}>Gold Med</div>
             <div style={{ color: "#9FB3AE", fontSize: 10, letterSpacing: 1.2, textTransform: "uppercase" }}>Boshqaruv</div>
           </div>
-        </div>
+        </button>
 
         <nav className="px-3 py-4 flex flex-col gap-1">
           {nav.map((item) => {
@@ -350,13 +372,13 @@ function Sidebar({ nav, bottom, active, setActive, user, onLogout }) {
           <span style={{ fontSize: 13.5, fontWeight: 500 }}>{bottom.label}</span>
         </button>
         <div className="flex items-center gap-3 rounded-lg px-3 py-3" style={{ background: C.inkSoft }}>
-          <div className="rounded-full flex items-center justify-center" style={{ width: 32, height: 32, background: C.gold, color: C.ink, fontWeight: 700, fontSize: 13, flexShrink: 0 }}>
-            {initial}
-          </div>
-          <div style={{ lineHeight: 1.2, flex: 1, minWidth: 0 }}>
-            <div className="truncate" style={{ color: "#F7F3E8", fontSize: 12.5, fontWeight: 600 }}>{short}</div>
-            <div style={{ color: "#8FA29D", fontSize: 11 }}>{roleLabel(user)}</div>
-          </div>
+          <button type="button" onClick={() => setActive("profile")} title="Profil" aria-label="Profilga o'tish" className="flex items-center gap-3 text-left" style={{ flex: 1, minWidth: 0 }}>
+            <Avatar user={user} />
+            <div style={{ lineHeight: 1.2, flex: 1, minWidth: 0 }}>
+              <div className="truncate" style={{ color: "#F7F3E8", fontSize: 12.5, fontWeight: 600 }}>{short}</div>
+              <div className="truncate" style={{ color: "#8FA29D", fontSize: 11 }}>{roleLabel(user)}</div>
+            </div>
+          </button>
           <button onClick={onLogout} title="Tizimdan chiqish" aria-label="Tizimdan chiqish" className="rounded-lg p-1.5 hover:bg-white/10" style={{ color: "#B7C4C0" }}>
             <Icon name="log-out" size={16} />
           </button>
@@ -621,7 +643,7 @@ function Login({ onLoggedIn }) {
             <input className={inputCls} style={inputStyle} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus required />
           </Field>
           <Field label="Parol">
-            <input className={inputCls} style={inputStyle} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+            <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
           </Field>
           <ErrorBox text={error} />
           <PrimaryBtn type="submit" busy={busy}>Kirish</PrimaryBtn>
@@ -1069,16 +1091,9 @@ function AttendanceView({ user, search, mgr }) {
 // =====================================================================
 //  Administrator: xodimlar
 // =====================================================================
-// Xodimga qaysi menyular ko'rinishi va qanday amallar bajarilishini belgilash
-function PermissionPicker({ role, value, onChange, onRole }) {
+// Rol ruxsatlarini belgilash (bo'limlar bo'yicha "Ko'rish" / "Boshqarish" katakchalari)
+function PermissionChecklist({ value, onChange }) {
   const cat = useLoad(() => api("GET", "/api/auth/permissions/"), []);
-  if (role === "admin") {
-    return (
-      <div className="rounded-xl px-4 py-3 text-[12.5px]" style={{ background: C.goldSoft, color: C.text }}>
-        Administrator barcha menyularni ko'radi va barcha amallarni bajara oladi. Cheklash uchun rolni «Xodim» qiling va ruxsatlarni tanlang.
-      </div>
-    );
-  }
   if (!cat.data) return <div className="text-xs" style={{ color: C.muted }}>Ruxsatlar yuklanmoqda…</div>;
   const has = (c) => value.includes(c);
   const norm = (arr) => {
@@ -1092,33 +1107,21 @@ function PermissionPicker({ role, value, onChange, onRole }) {
     if (has(code) && code.endsWith(".view")) next = next.filter((c) => c !== code.replace(".view", ".manage"));
     onChange(norm(next));
   };
-  const applyPreset = (pr) => { if (pr.role === "admin") onRole("admin"); else { onRole("employee"); onChange(norm(pr.permissions)); } };
   return (
-    <div className="rounded-xl p-4 flex flex-col gap-3" style={{ border: `1px solid ${C.border}`, background: C.paper }}>
-      <div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: C.text }}>Tizimdagi huquqlari</div>
-        <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>Xodim o'z topshiriq, davomat, bonus va jarimalarini doim ko'radi. Quyida unga qo'shimcha qaysi bo'limlar ochilishini tanlang.</div>
-      </div>
-      <div className="flex gap-1.5 flex-wrap">
-        {cat.data.presets.map((pr) => (
-          <button type="button" key={pr.id} onClick={() => applyPreset(pr)} className="rounded-full px-3 py-1 text-[11.5px] font-semibold bg-white" style={{ border: `1px solid ${C.border}`, color: C.teal }}>{pr.label}</button>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2.5">
-        {cat.data.sections.map((sec) => (
-          <div key={sec.key} className="rounded-lg bg-white px-3 py-2.5" style={{ border: `1px solid ${C.border}` }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: C.text }}>{sec.label}</div>
-            <div className="flex flex-col gap-1 mt-1.5">
-              {sec.items.map((it) => (
-                <label key={it.code} className="flex items-start gap-2 cursor-pointer" style={{ fontSize: 12.5, color: C.text }}>
-                  <input type="checkbox" className="w-4 h-4 mt-0.5" checked={has(it.code)} onChange={() => toggle(it.code)} />
-                  <span>{it.label}{it.help ? <span style={{ color: C.muted }}> — {it.help}</span> : null}</span>
-                </label>
-              ))}
-            </div>
+    <div className="flex flex-col gap-2.5">
+      {cat.data.sections.map((sec) => (
+        <div key={sec.key} className="rounded-lg bg-white px-3 py-2.5" style={{ border: `1px solid ${C.border}` }}>
+          <div style={{ fontSize: 12.5, fontWeight: 600, color: C.text }}>{sec.label}</div>
+          <div className="flex flex-col gap-1 mt-1.5">
+            {sec.items.map((it) => (
+              <label key={it.code} className="flex items-start gap-2 cursor-pointer" style={{ fontSize: 12.5, color: C.text }}>
+                <input type="checkbox" className="w-4 h-4 mt-0.5" checked={has(it.code)} onChange={() => toggle(it.code)} />
+                <span>{it.label}{it.help ? <span style={{ color: C.muted }}> — {it.help}</span> : null}</span>
+              </label>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -1132,12 +1135,15 @@ function EmployeeModal({ user, employee, departments, schedules, onClose, onSave
     schedule: employee && employee.schedule ? String(employee.schedule) : "", role: employee ? employee.role : "employee",
     hired_at: employee && employee.hired_at ? employee.hired_at : "", is_active: employee ? employee.is_active : true,
   });
-  const [perms, setPerms] = useState(employee && employee.permissions ? employee.permissions : []);
   const isAdminUser = !!user.is_admin;
-  const [showPw, setShowPw] = useState(false);
+  const roles = useLoad(() => (isAdminUser ? api("GET", "/api/roles/") : Promise.resolve([])), []);
+  const [roleId, setRoleId] = useState(employee && employee.access_role ? String(employee.access_role) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+  const defaultRole = (roles.data || []).find((r) => !r.is_admin && r.permissions.length === 0) || (roles.data || []).find((r) => !r.is_admin);
+  const chosenRole = (roles.data || []).find((r) => String(r.id) === (roleId || (defaultRole ? String(defaultRole.id) : "")));
+  const roleHint = chosenRole ? (chosenRole.is_admin ? "To'liq huquq: hamma menyu va amallar" : chosenRole.description || `${chosenRole.permissions.length} ta ruxsat`) : null;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -1146,9 +1152,10 @@ function EmployeeModal({ user, employee, departments, schedules, onClose, onSave
     const body = {
       full_name: f.full_name.trim(), phone: f.phone.trim(), position: f.position.trim(),
       department: f.department ? Number(f.department) : null, schedule: f.schedule ? Number(f.schedule) : null,
-      role: f.role, hired_at: f.hired_at || null, is_active: f.is_active,
+      hired_at: f.hired_at || null, is_active: f.is_active,
     };
-    if (isAdminUser) body.permissions = f.role === "admin" ? [] : perms;
+    const effRole = roleId || (defaultRole ? String(defaultRole.id) : "");
+    if (isAdminUser && effRole) body.access_role = Number(effRole);
     if (f.username.trim()) body.username = f.username.trim();
     if (f.password) body.password = f.password;
     try {
@@ -1171,12 +1178,7 @@ function EmployeeModal({ user, employee, departments, schedules, onClose, onSave
             <input className={inputCls} style={inputStyle} value={f.username} onChange={set("username")} autoComplete="off" autoCapitalize="none" required={!isEdit} placeholder={isEdit ? employee.username : ""} />
           </Field>
           <Field label={isEdit ? "Yangi parol" : "Parol"} hint={isEdit ? "O'zgartirmasangiz bo'sh qoldiring" : "Kamida 8 belgi"}>
-            <div className="relative">
-              <input className={inputCls} style={inputStyle} type={showPw ? "text" : "password"} value={f.password} onChange={set("password")} autoComplete="new-password" required={!isEdit} />
-              <button type="button" onClick={() => setShowPw(!showPw)} aria-label="Parolni ko'rsatish" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                <Icon name={showPw ? "eye-off" : "eye"} size={16} />
-              </button>
-            </div>
+            <PasswordInput value={f.password} onChange={set("password")} autoComplete="new-password" required={!isEdit} />
           </Field>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1199,16 +1201,14 @@ function EmployeeModal({ user, employee, departments, schedules, onClose, onSave
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {isAdminUser && (
-            <Field label="Rol">
-              <select className={inputCls} style={inputStyle} value={f.role} onChange={set("role")}>
-                <option value="employee">Xodim (ruxsatlar quyida)</option>
-                <option value="admin">Administrator (hamma narsa)</option>
+            <Field label="Rol" hint={roleHint}>
+              <select className={inputCls} style={inputStyle} value={roleId || (defaultRole ? String(defaultRole.id) : "")} onChange={(e) => setRoleId(e.target.value)} required>
+                {(roles.data || []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </Field>
           )}
           <Field label="Ishga qabul sanasi"><input type="date" className={inputCls} style={inputStyle} value={f.hired_at} onChange={set("hired_at")} /></Field>
         </div>
-        {isAdminUser && <PermissionPicker role={f.role} value={perms} onChange={setPerms} onRole={(r) => setF({ ...f, role: r })} />}
         <label className="flex items-center gap-2 cursor-pointer" style={{ color: C.text }}>
           <input type="checkbox" checked={f.is_active} onChange={set("is_active")} className="w-4 h-4" />
           Hisob faol (tizimga kira oladi)
@@ -1367,8 +1367,8 @@ function EmployeesView({ search, user }) {
           <StateBox loading={loading && !data} error={error} onRetry={reload} empty={data && data.length === 0 ? "Xodimlar topilmadi." : null}>
             {data && data.map((e, i) => (
               <div key={e.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5 mx-2 rounded-xl hover:bg-slate-50 transition-colors" style={{ borderBottom: i !== data.length - 1 ? `1px solid ${C.border}` : "none" }}>
-                <div className="rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0" style={{ width: 38, height: 38, background: e.is_active ? C.teal : C.muted }}>
-                  {e.full_name.charAt(0).toUpperCase()}
+                <div className="rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0 overflow-hidden" style={{ width: 38, height: 38, background: e.is_active ? C.teal : C.muted }}>
+                  {e.avatar_url ? <img src={e.avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", opacity: e.is_active ? 1 : 0.6 }} /> : e.full_name.charAt(0).toUpperCase()}
                 </div>
                 <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                   <div className="truncate" style={{ fontSize: 13.5, color: C.text, fontWeight: 500, opacity: e.is_active ? 1 : 0.6 }}>{e.full_name}</div>
@@ -1378,7 +1378,7 @@ function EmployeesView({ search, user }) {
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {e.role === "admin" && <Badge text="Administrator" bg={C.goldSoft} fg={C.gold} />}
-                  {e.role !== "admin" && (e.permissions || []).length > 0 && <Badge text={`${e.permissions.length} ta ruxsat`} bg={C.tealSoft} fg={C.teal} />}
+                  {e.role !== "admin" && (e.permissions || []).length > 0 && <Badge text={e.access_role_name} bg={C.tealSoft} fg={C.teal} />}
                   <Badge text={e.is_active ? "Faol" : "Faolsiz"} bg={e.is_active ? C.greenSoft : C.redSoft} fg={e.is_active ? C.green : C.red} />
                   <Badge text={e.face_enrolled ? "Yuz bor" : "Yuz yo'q"} bg={e.face_enrolled ? C.tealSoft : C.amberSoft} fg={e.face_enrolled ? C.teal : C.amber} />
                 </div>
@@ -1468,7 +1468,7 @@ function ClinicSettings() {
           <Field label="Uzunlik (longitude)"><input className={inputCls} style={inputStyle} value={f.longitude} onChange={set("longitude")} inputMode="decimal" placeholder="69.240562" required /></Field>
         </div>
         <div>
-          <GhostBtn type="button" onClick={useMyLocation} disabled={locating}>{locating ? "Aniqlanmoqda..." : "Hozirgi joylashuvimni olish"}</GhostBtn>
+          <button type="button" onClick={useMyLocation} disabled={locating} className="px-4 py-2.5 rounded-lg font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-60" style={{ background: "#2563EB", fontSize: 13.5 }}>{locating ? "Aniqlanmoqda..." : "Hozirgi joylashuvimni olish"}</button>
           <span className="text-xs ml-3" style={{ color: C.muted }}>Klinikada turib bosing yoki Google Maps dan koordinatani nusxalang.</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1564,7 +1564,17 @@ function DepartmentsPanel() {
   );
 }
 
-function ScheduleModal({ schedule, onClose, onSaved }) {
+// Tayyor jadval shablonlari (yangi jadval yaratishda nomni tanlash uchun)
+const SCHEDULE_PRESETS = [
+  { name: "Dushanba-Shanba", start: "09:00", end: "18:00", days: [0, 1, 2, 3, 4, 5] },
+  { name: "Dushanba-Juma", start: "09:00", end: "18:00", days: [0, 1, 2, 3, 4] },
+  { name: "Ertalabki", start: "07:00", end: "15:00", days: [0, 1, 2, 3, 4, 5] },
+  { name: "Kechki", start: "15:00", end: "23:00", days: [0, 1, 2, 3, 4, 5] },
+  { name: "Tungi", start: "22:00", end: "06:00", days: [0, 1, 2, 3, 4, 5] },
+  { name: "Sutkalik", start: "08:00", end: "08:00", days: [0, 1, 2, 3, 4, 5, 6] },
+];
+
+function ScheduleModal({ schedule, existingNames = [], onClose, onSaved }) {
   const toast = useContext(ToastCtx);
   const [f, setF] = useState({
     name: schedule ? schedule.name : "", start_time: schedule ? hhmm(schedule.start_time) : "09:00",
@@ -1592,6 +1602,23 @@ function ScheduleModal({ schedule, onClose, onSaved }) {
   return (
     <Modal title={schedule ? "Ish jadvalini tahrirlash" : "Yangi ish jadvali"} icon="calendar-clock" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4 text-sm">
+        {!schedule && (() => {
+          const taken = existingNames.map((n) => n.toLowerCase());
+          const free = SCHEDULE_PRESETS.filter((pr) => !taken.includes(pr.name.toLowerCase()));
+          return free.length > 0 && (
+            <Field label="Tayyor nomlar" hint="Birini tanlasangiz, vaqt va ish kunlari ham to'ladi (keyin o'zgartirish mumkin)">
+              <div className="flex gap-1.5 flex-wrap">
+                {free.map((pr) => (
+                  <button type="button" key={pr.name} onClick={() => setF({ ...f, name: pr.name, start_time: pr.start, end_time: pr.end, days: pr.days })}
+                    className="rounded-full px-3 py-1.5 text-[12px] font-semibold"
+                    style={{ background: f.name === pr.name ? C.ink : "#fff", color: f.name === pr.name ? "#fff" : C.teal, border: `1px solid ${f.name === pr.name ? C.ink : C.border}` }}>
+                    {pr.name} <span style={{ opacity: 0.7, fontWeight: 500 }}>{pr.start}–{pr.end}</span>
+                  </button>
+                ))}
+              </div>
+            </Field>
+          );
+        })()}
         <Field label="Nomi"><input className={inputCls} style={inputStyle} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Masalan: Kunduzgi smena" required /></Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label="Boshlanishi"><input type="time" className={inputCls} style={inputStyle} value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} required /></Field>
@@ -1652,7 +1679,7 @@ function SchedulesPanel() {
           ))}
         </StateBox>
       </div>
-      {modal && <ScheduleModal schedule={modal.schedule} onClose={() => setModal(null)} onSaved={() => { setModal(null); reload(); }} />}
+      {modal && <ScheduleModal schedule={modal.schedule} existingNames={(data || []).map((x) => x.name)} onClose={() => setModal(null)} onSaved={() => { setModal(null); reload(); }} />}
       {del && (
         <ConfirmModal title="Ish jadvalini o'chirish" confirmLabel="O'chirish" danger onClose={() => setDel(null)}
           text={`«${del.name}» jadvalini o'chirmoqchimisiz? Unga biriktirilgan xodimlarda jadval bo'sh qoladi (ular uchun kechikish hisoblanmaydi).`}
@@ -1662,10 +1689,89 @@ function SchedulesPanel() {
   );
 }
 
-function SettingsView() {
+function RoleModal({ role, onClose, onSaved }) {
+  const toast = useContext(ToastCtx);
+  const [name, setName] = useState(role ? role.name : "");
+  const [description, setDescription] = useState(role ? role.description : "");
+  const [perms, setPerms] = useState(role ? role.permissions : []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const body = { name: name.trim(), description: description.trim(), permissions: perms };
+    try {
+      if (role) await api("PATCH", `/api/roles/${role.id}/`, body);
+      else await api("POST", "/api/roles/", body);
+      toast("Rol saqlandi");
+      onSaved();
+    } catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <Modal title={role ? "Rolni tahrirlash" : "Yangi rol"} icon="shield-check" onClose={onClose} maxWidth="max-w-lg">
+      <form onSubmit={submit} className="flex flex-col gap-4 text-sm">
+        <Field label="Rol nomi"><input className={inputCls} style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Qabulxona mudiri" required maxLength={60} /></Field>
+        <Field label="Izoh (ixtiyoriy)"><input className={inputCls} style={inputStyle} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} /></Field>
+        <div className="rounded-xl p-4 flex flex-col gap-3" style={{ border: `1px solid ${C.border}`, background: C.paper }}>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.text }}>Bu rol nimalarni qila oladi</div>
+            <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>Har bir xodim o'z topshiriq, davomat, bonus va jarimalarini doim ko'radi. Quyida unga qo'shimcha qaysi bo'limlar ochilishini tanlang.</div>
+          </div>
+          <PermissionChecklist value={perms} onChange={setPerms} />
+        </div>
+        <ErrorBox text={error} />
+        <div className="flex gap-3 justify-end pt-3" style={{ borderTop: `1px solid ${C.border}` }}>
+          <GhostBtn type="button" onClick={onClose}>Bekor qilish</GhostBtn>
+          <PrimaryBtn type="submit" busy={busy}>Saqlash</PrimaryBtn>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function RolesPanel() {
+  const toast = useContext(ToastCtx);
+  const { data, loading, error, reload } = useLoad(() => api("GET", "/api/roles/"), []);
+  const [modal, setModal] = useState(null); // {role}
+  const [del, setDel] = useState(null);
+  return (
+    <SectionCard title="Rollar va ruxsatlar" action={
+      <button onClick={() => setModal({ role: null })} className="flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-white shadow-md active:scale-95 transition-transform" style={{ background: C.ink }}>
+        <Icon name="plus" size={14} color="#fff" /><span style={{ fontSize: 12.5, fontWeight: 600 }}>Yangi rol</span>
+      </button>}>
+      <div className="px-6 pb-6">
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: 8 }}>Xodim qo'shishda shu rollardan biri tanlanadi. Rolning ruxsatlarini o'zgartirsangiz, shu roldagi barcha xodimlarga darrov ta'sir qiladi.</div>
+        <StateBox loading={loading && !data} error={error} onRetry={reload}>
+          {data && data.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center gap-3 py-3" style={{ borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, color: C.text, fontWeight: 600 }}>{r.name}{r.is_admin && <span style={{ marginLeft: 8 }}><Badge text="To'liq huquq" bg={C.goldSoft} fg={C.gold} /></span>}</div>
+                <div style={{ fontSize: 11.5, color: C.muted, marginTop: 3 }}>
+                  {r.is_admin ? "Hamma menyu va barcha amallar (o'zgartirilmaydi)" : `${r.description ? r.description + " · " : ""}${r.permissions.length} ta ruxsat`} · {r.employee_count} xodim
+                </div>
+              </div>
+              {!r.is_admin && <IconBtn icon="pencil" title="Tahrirlash" color={C.teal} onClick={() => setModal({ role: r })} />}
+              {!r.is_admin && <IconBtn icon="trash-2" title="O'chirish" color={C.red} onClick={() => setDel(r)} />}
+            </div>
+          ))}
+        </StateBox>
+      </div>
+      {modal && <RoleModal role={modal.role} onClose={() => setModal(null)} onSaved={() => { setModal(null); reload(); }} />}
+      {del && (
+        <ConfirmModal title="Rolni o'chirish" confirmLabel="O'chirish" danger onClose={() => setDel(null)}
+          text={`«${del.name}» rolini o'chirmoqchimisiz?${del.employee_count ? ` Bu rolda ${del.employee_count} ta xodim bor, avval ularni boshqa rolga o'tkazing.` : ""}`}
+          onConfirm={async () => { await api("DELETE", `/api/roles/${del.id}/`); toast("Rol o'chirildi"); setDel(null); reload(); }} />
+      )}
+    </SectionCard>
+  );
+}
+
+function SettingsView({ user }) {
   return (
     <>
       <ClinicSettings />
+      {user && user.is_admin && <RolesPanel />}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6">
         <DepartmentsPanel />
         <SchedulesPanel />
@@ -1677,11 +1783,17 @@ function SettingsView() {
 // =====================================================================
 //  Shaxsiy profil (xodim va administrator uchun)
 // =====================================================================
-function ProfileView({ user }) {
+function ProfileView({ user, onUserChange }) {
   const toast = useContext(ToastCtx);
+  const fileRef = useRef(null);
   const [f, setF] = useState({ old_password: "", new_password: "", repeat: "" });
+  const [u, setU] = useState({ current_password: "", new_username: "" });
   const [busy, setBusy] = useState(false);
+  const [ubusy, setUbusy] = useState(false);
+  const [abusy, setAbusy] = useState(false);
   const [error, setError] = useState("");
+  const [uerror, setUerror] = useState("");
+  const [aerror, setAerror] = useState("");
 
   const submit = async (e) => {
     e.preventDefault();
@@ -1696,27 +1808,93 @@ function ProfileView({ user }) {
     setBusy(false);
   };
 
+  const submitUsername = async (e) => {
+    e.preventDefault();
+    setUerror("");
+    setUbusy(true);
+    try {
+      const me = await api("POST", "/api/auth/change-username/", { current_password: u.current_password, new_username: u.new_username.trim() });
+      onUserChange(me);
+      toast("Login yangilandi");
+      setU({ current_password: "", new_username: "" });
+    } catch (err) { setUerror(err.message); }
+    setUbusy(false);
+  };
+
+  const upload = async (file) => {
+    if (!file) return;
+    setAerror("");
+    if (file.size > 2 * 1024 * 1024) { setAerror("Rasm hajmi 2 MB dan oshmasligi kerak."); return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setAerror("Faqat JPG, PNG yoki WEBP rasm yuklang."); return; }
+    setAbusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("avatar", file);
+      onUserChange(await api("POST", `/api/auth/avatar/${user.id}/`, fd));
+      toast("Profil rasmi yangilandi");
+    } catch (err) { setAerror(err.message); }
+    setAbusy(false);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const removeAvatar = async () => {
+    setAbusy(true);
+    setAerror("");
+    try {
+      onUserChange(await api("DELETE", `/api/auth/avatar/${user.id}/`));
+      toast("Profil rasmi o'chirildi");
+    } catch (err) { setAerror(err.message); }
+    setAbusy(false);
+  };
+
   const rows = [
     ["F.I.Sh.", user.full_name], ["Login", user.username], ["Lavozim", user.position], ["Bo'lim", user.department || "—"],
-    ["Telefon", user.phone || "—"], ["Rol", roleLabel(user)],
+    ["Telefon", user.phone || "—"], ["Rol", roleLabel(user)], ["Ish jadvali", user.schedule || "—"],
+    ["Ishga qabul sanasi", user.hired_at ? fmtLongDate(user.hired_at) : "—"],
   ];
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6">
-      <SectionCard title="Shaxsiy ma'lumotlar">
-        <div className="px-6 pb-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {rows.map(([k, v]) => <MiniBox key={k} label={k} value={<span style={{ fontSize: 15 }}>{v}</span>} />)}
-        </div>
-      </SectionCard>
-      <SectionCard title="Parolni almashtirish">
-        <form onSubmit={submit} className="px-6 pb-6 flex flex-col gap-4 text-sm">
-          <Field label="Joriy parol"><input type="password" className={inputCls} style={inputStyle} value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.target.value })} autoComplete="current-password" required /></Field>
-          <Field label="Yangi parol" hint="Kamida 8 belgi, oddiy yoki faqat raqamli bo'lmasin"><input type="password" className={inputCls} style={inputStyle} value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} autoComplete="new-password" required /></Field>
-          <Field label="Yangi parolni takrorlang"><input type="password" className={inputCls} style={inputStyle} value={f.repeat} onChange={(e) => setF({ ...f, repeat: e.target.value })} autoComplete="new-password" required /></Field>
-          <ErrorBox text={error} />
-          <div className="flex justify-end"><PrimaryBtn type="submit" busy={busy}>Parolni yangilash</PrimaryBtn></div>
-        </form>
-      </SectionCard>
+      <div>
+        <SectionCard title="Profil">
+          <div className="px-6 pb-6">
+            <div className="flex items-center gap-5 flex-wrap mb-5">
+              <Avatar user={user} size={88} fontSize={34} />
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2 flex-wrap">
+                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => upload(e.target.files[0])} />
+                  <PrimaryBtn type="button" busy={abusy} onClick={() => fileRef.current && fileRef.current.click()}>{user.avatar_url ? "Rasmni almashtirish" : "Rasm yuklash"}</PrimaryBtn>
+                  {user.avatar_url && <GhostBtn type="button" disabled={abusy} onClick={removeAvatar}>O'chirish</GhostBtn>}
+                </div>
+                <div style={{ fontSize: 11.5, color: C.muted }}>JPG, PNG yoki WEBP, 2 MB gacha. Rasm kvadrat qilib kesiladi.</div>
+              </div>
+            </div>
+            <ErrorBox text={aerror} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
+              {rows.map(([k, v]) => <MiniBox key={k} label={k} value={<span style={{ fontSize: 15 }}>{v}</span>} />)}
+            </div>
+          </div>
+        </SectionCard>
+      </div>
+      <div>
+        <SectionCard title="Loginni o'zgartirish">
+          <form onSubmit={submitUsername} className="px-6 pb-6 flex flex-col gap-4 text-sm">
+            <Field label="Yangi login" hint="Kamida 3 belgi: harf, raqam va @ . + - _"><input className={inputCls} style={inputStyle} value={u.new_username} onChange={(e) => setU({ ...u, new_username: e.target.value })} autoComplete="off" autoCapitalize="none" required /></Field>
+            <Field label="Joriy parol (tasdiqlash uchun)"><PasswordInput value={u.current_password} onChange={(e) => setU({ ...u, current_password: e.target.value })} autoComplete="current-password" required /></Field>
+            <ErrorBox text={uerror} />
+            <div className="flex justify-end"><PrimaryBtn type="submit" busy={ubusy}>Loginni yangilash</PrimaryBtn></div>
+          </form>
+        </SectionCard>
+        <SectionCard title="Parolni almashtirish">
+          <form onSubmit={submit} className="px-6 pb-6 flex flex-col gap-4 text-sm">
+            <Field label="Joriy parol"><PasswordInput value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.target.value })} autoComplete="current-password" required /></Field>
+            <Field label="Yangi parol" hint="Kamida 8 belgi, oddiy yoki faqat raqamli bo'lmasin"><PasswordInput value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} autoComplete="new-password" required /></Field>
+            <Field label="Yangi parolni takrorlang"><PasswordInput value={f.repeat} onChange={(e) => setF({ ...f, repeat: e.target.value })} autoComplete="new-password" required /></Field>
+            <ErrorBox text={error} />
+            <div className="flex justify-end"><PrimaryBtn type="submit" busy={busy}>Parolni yangilash</PrimaryBtn></div>
+          </form>
+        </SectionCard>
+      </div>
     </div>
   );
 }
@@ -2485,7 +2663,7 @@ const pathToId = (path) => {
 };
 const SEARCHABLE = ["employees", "attendance", "tasks", "warnings", "bonuses"];
 
-function Shell({ user, onLogout }) {
+function Shell({ user, onLogout, onUserChange }) {
   const summary = useLoad(() => api("GET", "/api/reports/summary/"), []);
   useEffect(() => {
     const t = setInterval(summary.reload, 60000);
@@ -2505,7 +2683,8 @@ function Shell({ user, onLogout }) {
   ].map((n) => ({ ...n, badge: n.id ? badgeFor(n.id) : 0 }));
   const bottom = isAdmin ? ADMIN_BOTTOM : EMP_BOTTOM;
   const items = nav.filter((n) => n.id);
-  const all = [...items, bottom];
+  const all = [...items, bottom, { id: "profile", label: "Profil", icon: "user" }];
+  const homeId = items[0].id;
   const idFromUrl = () => {
     const legacy = window.location.hash.replace(/^#\/?/, ""); // eski "#tasks" havolalari ham ishlaydi
     const id = legacy || pathToId(window.location.pathname);
@@ -2541,9 +2720,9 @@ function Shell({ user, onLogout }) {
     reports: <ReportsView />,
     employees: <EmployeesView user={user} search={search} />,
     attendance: <AttendanceView user={user} mgr={isAdmin} search={search} />,
-    settings: <SettingsView />,
+    settings: <SettingsView user={user} />,
     home: <EmployeeHome user={user} onNavigate={setActive} />,
-    profile: <ProfileView user={user} />,
+    profile: <ProfileView user={user} onUserChange={onUserChange} />,
     "m-dashboard": <Dashboard onNavigate={(id) => setActive(MGR_NAV.some((n) => n.id === "m-" + id) ? "m-" + id : id)} />,
     "m-tasks": <TasksView key="m-tasks" user={user} mgr search={search} onChanged={summary.reload} />,
     "m-warnings": <RewardsView key="m-warnings" user={user} mgr search={search} mode="discipline" />,
@@ -2551,14 +2730,14 @@ function Shell({ user, onLogout }) {
     "m-reports": <ReportsView />,
     "m-employees": <EmployeesView user={user} search={search} />,
     "m-attendance": <AttendanceView key="m-attendance" user={user} mgr search={search} />,
-    "m-settings": <SettingsView />,
+    "m-settings": <SettingsView user={user} />,
   };
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: C.paper }}>
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMenuOpen(false)} />}
       <div className={`fixed inset-y-0 left-0 z-40 transform transition-transform md:static md:translate-x-0 md:z-auto ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <Sidebar nav={nav} bottom={bottom} active={active} setActive={setActive} user={user} onLogout={onLogout} />
+        <Sidebar nav={nav} bottom={bottom} active={active} setActive={setActive} user={user} onLogout={onLogout} onHome={() => setActive(homeId)} />
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
@@ -2572,7 +2751,7 @@ function Shell({ user, onLogout }) {
         />
         <div className="flex-1 overflow-auto p-4 md:p-8">
           <div className="flex items-center gap-1.5 mb-5 text-slate-500 text-xs">
-            <span>Boshqaruv</span>
+            <button type="button" onClick={() => setActive(homeId)} className="hover:text-slate-800 hover:underline" title="Bosh sahifa">Boshqaruv</button>
             <Icon name="chevron-right" size={11} />
             <span className="font-semibold text-slate-800">{current.label}</span>
           </div>
@@ -2596,7 +2775,7 @@ function App() {
   };
 
   if (!user) return <Login onLoggedIn={setUser} />;
-  return <Shell key={user.id} user={user} onLogout={logout} />;
+  return <Shell key={user.id} user={user} onLogout={logout} onUserChange={setUser} />;
 }
 
 const root = ReactDOM.createRoot(document.getElementById("root"));

@@ -7,7 +7,8 @@ from rest_framework import serializers
 from accounts import rbac
 from accounts.permissions import profile_of
 
-from .models import Department, EmployeeProfile, WorkSchedule
+from .models import AccessRole, Department, EmployeeProfile, WorkSchedule
+from .roles import admin_role, default_role
 
 User = get_user_model()
 
@@ -26,24 +27,70 @@ class WorkScheduleSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "start_time", "end_time", "grace_minutes", "work_days"]
 
 
+class AccessRoleSerializer(serializers.ModelSerializer):
+    employee_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = AccessRole
+        fields = ["id", "name", "description", "permissions", "is_admin", "employee_count"]
+        read_only_fields = ["id", "is_admin"]
+
+    def validate_name(self, value):
+        value = value.strip()
+        qs = AccessRole.objects.filter(name__iexact=value)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Bunday nomli rol bor.")
+        return value
+
+    def validate_permissions(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Ruxsatlar ro'yxat bo'lishi kerak.")
+        bad = rbac.unknown(value)
+        if bad:
+            raise serializers.ValidationError("Noma'lum ruxsat: " + ", ".join(map(str, bad)))
+        return rbac.normalize(value)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["permissions"] = instance.effective_permissions()
+        return data
+
+
 class EmployeeSerializer(serializers.ModelSerializer):
     username = serializers.CharField(max_length=150, write_only=True)
     password =serializers.CharField(write_only=True, required=False, trim_whitespace=False)
     department_name = serializers.CharField(source="department.name", read_only=True, default=None)
     schedule_name = serializers.CharField(source="schedule.name", read_only=True, default=None)
     face_enrolled = serializers.SerializerMethodField()
+    access_role = serializers.PrimaryKeyRelatedField(queryset=AccessRole.objects.all(), required=False, allow_null=True)
+    access_role_name = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()  # rol bo'yicha amaldagi ruxsatlar (faqat o'qish)
 
     class Meta:
         model = EmployeeProfile
         fields = [
             "id", "username", "password", "full_name", "phone", "position",
             "department", "department_name", "schedule", "schedule_name",
-            "role", "permissions", "is_active", "hired_at", "face_enrolled", "created_at",
+            "role", "access_role", "access_role_name", "avatar_url", "permissions", "is_active", "hired_at", "face_enrolled", "created_at",
         ]
         read_only_fields = ["id", "created_at"]
 
     # Faqat tanlash ro'yxatlari uchun (employees.view ruxsati bo'lmaganlarga): shaxsiy ma'lumotlarsiz.
     MINIMAL_FIELDS = ("id", "full_name", "position", "department", "department_name", "is_active", "role")
+
+    def get_avatar_url(self, obj):
+        from accounts.views import avatar_url
+
+        return avatar_url(obj)
+
+    def get_access_role_name(self, obj):
+        return obj.role_name
+
+    def get_permissions(self, obj):
+        return obj.effective_permissions()
 
     def _actor(self):
         req = self.context.get("request")
@@ -52,17 +99,10 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["username"] = instance.user.username
-        data["permissions"] = rbac.normalize(instance.permissions)
         actor = self._actor()
         if actor is not None and not actor.can("employees.view"):
             return {k: v for k, v in data.items() if k in self.MINIMAL_FIELDS}
         return data
-
-    def validate_permissions(self, value):
-        bad = rbac.unknown(value)
-        if bad:
-            raise serializers.ValidationError("Noma'lum ruxsat: " + ", ".join(map(str, bad)))
-        return rbac.normalize(value)
 
     def get_face_enrolled(self, obj):
         fp = getattr(obj, "face_profile", None)
@@ -80,18 +120,34 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         actor = self._actor()
-        current_role = self.instance.role if self.instance else EmployeeProfile.Role.EMPLOYEE
-        role = attrs.get("role", current_role)
-        if actor is not None and not actor.is_admin:
-            # Rol va ruxsatlarni faqat administrator belgilaydi (huquqni oshirib yuborishning oldini olish).
-            if role != current_role:
-                raise serializers.ValidationError({"role": "Rolni faqat administrator belgilaydi."})
-            if "permissions" in attrs:
-                current = rbac.normalize(self.instance.permissions) if self.instance else []
-                if attrs["permissions"] != current:
-                    raise serializers.ValidationError({"permissions": "Ruxsatlarni faqat administrator belgilaydi."})
-        if role == EmployeeProfile.Role.ADMIN:
-            attrs["permissions"] = []  # administrator hamma narsaga ega
+        inst = self.instance
+        # Qaysi rol berilmoqda: `access_role` (yangi usul) yoki eski `role` maydoni (admin/employee).
+        target = None
+        if "access_role" in attrs:
+            target = attrs["access_role"] or default_role()
+        elif "role" in attrs:
+            if attrs["role"] == EmployeeProfile.Role.ADMIN:
+                target = admin_role()
+            elif inst is None or inst.role == EmployeeProfile.Role.ADMIN:
+                target = default_role()
+            else:
+                target = inst.access_role
+        elif inst is None:
+            target = default_role()
+        if target is not None and actor is not None and not actor.is_admin:
+            # Rolni faqat administrator belgilaydi (huquqni oshirib yuborishning oldini olish).
+            if inst is None:
+                current = default_role()
+            elif inst.role == EmployeeProfile.Role.ADMIN:
+                current = admin_role()
+            else:
+                current = inst.access_role or default_role()
+            if target.pk != current.pk:
+                raise serializers.ValidationError({"access_role": "Rolni faqat administrator belgilaydi."})
+        if target is not None:
+            attrs["access_role"] = target
+            attrs["role"] = EmployeeProfile.Role.ADMIN if target.is_admin else EmployeeProfile.Role.EMPLOYEE
+            attrs["permissions"] = []  # eski ruxsatlar endi kerak emas
         password = attrs.get("password")
         if self.instance is None and not password:
             raise serializers.ValidationError({"password": "Yangi xodim uchun parol majburiy."})

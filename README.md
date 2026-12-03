@@ -208,10 +208,11 @@ Proksi `X-Forwarded-Proto` va `X-Forwarded-For` sarlavhalarini to'g'ri uzatishi 
 
 ## Rollar va ruxsatlar (menyularni boshqarish)
 
-Administrator xodimni qo'shayotganda yoki tahrirlayotganda **Rol** va **Tizimdagi huquqlari** bo'limida shu xodim nimalarni ko'rishi va bajarishini belgilaydi:
+Administrator **Sozlamalar → "Rollar va ruxsatlar"** bo'limida rollarni yaratadi va har bir rolning ruxsatlarini katakchalar bilan belgilaydi. Xodim qo'shayotganda yoki tahrirlayotganda esa ro'yxatdan **Rol** tanlanadi. Rol ruxsatlari o'zgartirilsa, shu roldagi barcha xodimlarga darrov ta'sir qiladi.
 
-- **Administrator** — hamma menyu va barcha amallar.
-- **Xodim** — o'zining topshiriq, davomat, bonus va jarimalarini doim ko'radi. Qo'shimcha ruxsatlar katakchalar orqali beriladi (yoki tayyor shablon: Bo'lim boshlig'i, Menejer, Kadrlar bo'limi, Buxgalter).
+Boshlang'ich rollar (migratsiya bilan kiritiladi): Administrator (to'liq huquq, o'zgartirilmaydi va o'chirilmaydi), Oddiy xodim, Bo'lim boshlig'i, Menejer, Kadrlar bo'limi, Buxgalter, Bonus va jarima beruvchi. Eski usulda alohida ruxsat berilgan xodimlar uchun mos rol biriktiriladi yoki "Maxsus 1, 2..." roli yaratiladi.
+
+Har bir xodim o'z topshiriq, davomat, bonus va jarimalarini doim ko'radi. Qolgan bo'limlar ruxsat bilan ochiladi:
 
 | Bo'lim | Ko'rish | Boshqarish |
 |---|---|---|
@@ -224,8 +225,10 @@ Administrator xodimni qo'shayotganda yoki tahrirlayotganda **Rol** va **Tizimdag
 | Hisobotlar | `reports.view` | — |
 | Sozlamalar (joylashuv, bo'lim, jadval) | — | `settings.manage` |
 
-Qoidalar: «boshqarish» avtomatik «ko'rish»ni ham beradi; ruxsatlar tekshiruvi backendda (menyu yashirilishi faqat qulaylik uchun); rol va ruxsatlarni faqat administrator o'zgartiradi, `employees.manage` egasi administratorni yoki o'zidan yuqori huquqli xodimni o'zgartira olmaydi; administrator o'zini pastga tushira olmaydi. Ruxsatlar o'zgarishi audit jurnaliga yoziladi. Yangi menyular xodimning chap menyusida «Boshqaruv» bo'limida chiqadi. Eski bazalar uchun `python manage.py migrate` kerak (0004).
+Qoidalar: «boshqarish» avtomatik «ko'rish»ni ham beradi; ruxsatlar serverda tekshiriladi; rolni va rol ruxsatlarini faqat administrator o'zgartiradi; `employees.manage` egasi administratorni yoki o'zidan yuqori huquqli xodimni o'zgartira olmaydi; xodimlari bor rolni o'chirib bo'lmaydi; administrator o'zini pastga tushira olmaydi. Rol va ruxsat o'zgarishlari audit jurnaliga yoziladi. Eski bazalar uchun `python manage.py migrate` kerak (employees 0005, 0006).
 
+## Profil
+Chap pastdagi hisob bloki yoki "Profil" tugmasi Profil sahifasini ochadi: shaxsiy ma'lumotlar, profil rasmi (JPG/PNG/WEBP, 2 MB gacha, kvadrat qilib kesiladi), loginni va parolni almashtirish (joriy parol so'raladi). Rasmlar `media/avatars/` papkasida saqlanadi va faqat tizimga kirgan xodimlarga ko'rsatiladi. **Serverda `media/` papkasi yangilanganda o'chib ketmasligi kerak** (`git` ga qo'shilmaydi, zaxira nusxaga kiriting).
 
 ## Bazani PostgreSQL'dan MySQL'ga ko'chirish (eski ma'lumotlar bo'lsa)
 Eski (PostgreSQL) sozlamasi bilan ishlayotgan nusxada: `python manage.py dumpdata --natural-foreign --natural-primary -e contenttypes -e auth.permission --indent 1 -o data.json`.

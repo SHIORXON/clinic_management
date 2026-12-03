@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Department, EmployeeProfile, WorkSchedule
+from .models import AccessRole, Department, EmployeeProfile, WorkSchedule
 
 
 @admin.register(Department)
@@ -12,6 +12,11 @@ class DepartmentAdmin(admin.ModelAdmin):
 @admin.register(WorkSchedule)
 class WorkScheduleAdmin(admin.ModelAdmin):
     list_display = ("name", "start_time", "end_time", "grace_minutes", "work_days")
+
+
+@admin.register(AccessRole)
+class AccessRoleAdmin(admin.ModelAdmin):
+    list_display = ("name", "is_admin")
 
 
 @admin.register(EmployeeProfile)

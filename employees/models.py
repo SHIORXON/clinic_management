@@ -55,6 +55,33 @@ class WorkSchedule(models.Model):
         return f"{self.name} ({self.start_time:%H:%M}-{self.end_time:%H:%M})"
 
 
+class AccessRole(models.Model):
+    """
+    Tizimdagi rol (masalan, "Menejer", "Buxgalter"): ruxsatlar to'plami. Administrator "Sozlamalar → Rollar"
+    bo'limida rollarni qo'shadi va ruxsatlarini o'zgartiradi; xodimga esa rol tanlanadi.
+    `is_admin` rol (Administrator) tizim rolidir: to'liq huquq, o'zgartirilmaydi va o'chirilmaydi.
+    """
+
+    name = models.CharField("Rol nomi", max_length=60, unique=True)
+    description = models.CharField("Izoh", max_length=200, blank=True)
+    permissions = models.JSONField("Ruxsatlar", default=list, blank=True)
+    is_admin = models.BooleanField("To'liq huquq (administrator)", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-is_admin", "name"]
+        verbose_name = "Rol"
+        verbose_name_plural = "Rollar"
+
+    def effective_permissions(self):
+        from accounts import rbac
+
+        return list(rbac.ALL_CODES) if self.is_admin else rbac.normalize(self.permissions)
+
+    def __str__(self):
+        return self.name
+
+
 class EmployeeProfile(models.Model):
     class Role(models.TextChoices):
         ADMIN = "admin", "Administrator"
@@ -70,7 +97,12 @@ class EmployeeProfile(models.Model):
     schedule = models.ForeignKey(WorkSchedule, on_delete=models.SET_NULL, null=True, blank=True, related_name="employees")
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.EMPLOYEE, db_index=True)
     # Qo'shimcha ruxsatlar kodlari (accounts/rbac.py). Administrator roli uchun bo'sh qoladi: u hamma narsaga ega.
+    # Eski (rolsiz) ruxsatlar; migratsiyadan keyin bo'sh. Faqat `access_role` yo'q bo'lsa hisobga olinadi.
     permissions = models.JSONField("Ruxsatlar", default=list, blank=True)
+    access_role = models.ForeignKey(
+        AccessRole, on_delete=models.PROTECT, null=True, blank=True, related_name="employees", verbose_name="Rol"
+    )
+    avatar = models.ImageField("Profil rasmi", upload_to="avatars/", null=True, blank=True)
     is_active = models.BooleanField("Faol", default=True, db_index=True)
     hired_at = models.DateField("Ishga qabul sanasi", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -92,7 +124,15 @@ class EmployeeProfile(models.Model):
 
         if self.is_admin:
             return list(rbac.ALL_CODES)
+        if self.access_role_id:
+            return self.access_role.effective_permissions()
         return rbac.normalize(self.permissions)
+
+    @property
+    def role_name(self):
+        if self.access_role_id:
+            return self.access_role.name
+        return "Administrator" if self.is_admin else "Xodim"
 
     def can(self, code):
         """Faol xodim shu amalni bajara oladimi (administrator hamma narsaga)."""

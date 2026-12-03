@@ -42,7 +42,8 @@ SECTIONS = [
 ALL_CODES = [code for _, _, items in SECTIONS for code, _, _ in items]
 _ALL = set(ALL_CODES)
 
-# Tayyor rol shablonlari (administrator formada bir bosishda tanlaydi, keyin o'zgartirishi mumkin).
+# Boshlang'ich rollar: birinchi o'rnatishda bazaga kiritiladi (employees migratsiyasi). Keyin administrator
+# "Sozlamalar → Rollar" bo'limida ularni o'zgartiradi, yangilarini qo'shadi.
 PRESETS = [
     {"id": "employee", "label": "Oddiy xodim", "role": "employee", "permissions": []},
     {"id": "department_head", "label": "Bo'lim boshlig'i", "role": "employee", "permissions": [
@@ -57,7 +58,10 @@ PRESETS = [
     {"id": "accountant", "label": "Buxgalter", "role": "employee", "permissions": [
         "dashboard.view", "attendance.view", "bonuses.view", "discipline.view", "reports.view",
     ]},
-    {"id": "admin", "label": "Administrator (to'liq huquq)", "role": "admin", "permissions": []},
+    {"id": "bonus_discipline", "label": "Bonus va jarima beruvchi", "role": "employee", "permissions": [
+        "attendance.view", "bonuses.manage", "discipline.manage",
+    ]},
+    {"id": "admin", "label": "Administrator", "role": "admin", "permissions": []},
 ]
 
 
@@ -82,5 +86,4 @@ def catalog():
             {"key": key, "label": label, "items": [{"code": c, "label": l, "help": h} for c, l, h in items]}
             for key, label, items in SECTIONS
         ],
-        "presets": PRESETS,
     }
